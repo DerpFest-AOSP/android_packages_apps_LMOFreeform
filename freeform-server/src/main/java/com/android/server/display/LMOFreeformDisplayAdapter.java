@@ -195,11 +195,13 @@ public class LMOFreeformDisplayAdapter extends DisplayAdapter {
         }
 
         public void destroyLocked(boolean binderAlive) {
+            // Drop the virtual display before its surface. Releasing the surface first crashes
+            // SurfaceFlinger when a freeform task is still moving onto another display.
+            DisplayControl.destroyVirtualDisplay(getDisplayTokenLocked());
             if (mSurface != null) {
                 mSurface.release();
                 mSurface = null;
             }
-            DisplayControl.destroyVirtualDisplay(getDisplayTokenLocked());
             if (binderAlive) {
                 mCallback.dispatchDisplayStopped();
             }
