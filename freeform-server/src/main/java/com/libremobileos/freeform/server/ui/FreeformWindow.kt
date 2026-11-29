@@ -64,8 +64,18 @@ class FreeformWindow(
     var defaultDisplayHeight = context.resources.displayMetrics.heightPixels
     private val defaultDisplayInfo = DisplayInfo()
     private val destroyRunnable = Runnable { destroy("destroyRunnable", true) }
+    // The texture backs the virtual display. Set when a task is leaving for another display
+    // so the view stays up until that display is destroyed.
+    private var detachViewAfterDisplayRelease = false
     private val releaseDisplayRunnable = Runnable {
-        LMOFreeformServiceHolder.releaseFreeform(this@FreeformWindow)
+        runCatching {
+            LMOFreeformServiceHolder.releaseFreeform(this@FreeformWindow)
+        }.onFailure { exception ->
+            Slog.e(TAG, "releaseFreeform failed", exception)
+        }
+        if (detachViewAfterDisplayRelease) {
+            removeView(false)
+        }
         workerThread.quitSafely()
     }
     /**
@@ -695,7 +705,12 @@ class FreeformWindow(
         delayDisplayRelease: Boolean = false,
     ) {
         Slog.i(TAG, "destroy ${getFreeformId()}, displayId=$displayId callReason: $callReason")
-        removeView(false)
+        // Detaching now releases the SurfaceTexture while the reparent transition still owns
+        // this display. Keep the view until releaseFreeform returns.
+        detachViewAfterDisplayRelease = delayDisplayRelease
+        if (!delayDisplayRelease) {
+            removeView(false)
+        }
         handler.removeCallbacks(destroyRunnable)
         SystemServiceHolder.activityTaskManager.unregisterTaskStackListener(freeformTaskStackListener)
         SystemServiceHolder.windowManager.removeRotationWatcher(rotationWatcher)
