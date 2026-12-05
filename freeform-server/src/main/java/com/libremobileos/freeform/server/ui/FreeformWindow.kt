@@ -8,13 +8,13 @@ import android.graphics.Matrix
 import android.graphics.drawable.Drawable
 import android.graphics.PixelFormat
 import android.graphics.SurfaceTexture
+import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Process
 import android.util.Slog
 import android.view.Display
 import android.view.DisplayInfo
 import android.view.InputDevice
-import android.view.IRotationWatcher
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
@@ -88,10 +88,29 @@ class FreeformWindow(
             .apply { start() }
     private val workerHandler = workerThread.threadHandler
 
-    private val rotationWatcher = object : IRotationWatcher.Stub() {
-        override fun onRotationChanged(rotation: Int) {
-            dlog(TAG, "onRotationChanged($rotation)")
-            updateDefaultDisplaySize()
+    private var defaultDisplayRotation = context.display.rotation
+    private val displayManager = context.getSystemService(DisplayManager::class.java)
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {}
+
+        override fun onDisplayRemoved(displayId: Int) {}
+
+        override fun onDisplayChanged(changedDisplayId: Int) {
+            if (changedDisplayId != Display.DEFAULT_DISPLAY) return
+            val info = readDefaultDisplayInfo() ?: return
+            if (info.logicalWidth <= 0 || info.logicalHeight <= 0) return
+            if (info.rotation == defaultDisplayRotation
+                && info.logicalWidth == defaultDisplayWidth
+                && info.logicalHeight == defaultDisplayHeight
+            ) {
+                return
+            }
+            dlog(
+                TAG,
+                "onDisplayChanged rotation=${info.rotation} " +
+                    "${info.logicalWidth}x${info.logicalHeight}"
+            )
+            updateDefaultDisplaySize(info)
             val generation = ++rotationGeneration
             if (followsDisplayOrientation) {
                 appIsLandscape = isDisplayLandscape()
@@ -451,7 +470,8 @@ class FreeformWindow(
         }
         runCatching {
             check(FreeformWindowManager.attachWindowView(this))
-            SystemServiceHolder.windowManager.watchRotation(rotationWatcher, Display.DEFAULT_DISPLAY)
+            readDefaultDisplayInfo()?.let { updateDefaultDisplaySize(it) }
+            displayManager?.registerDisplayListener(displayListener, handler)
             windowManagerInt.registerDisplaySecureContentListener(this)
         }.onFailure {
             Slog.e(TAG, "addView failed: $it")
@@ -575,11 +595,18 @@ class FreeformWindow(
             ?: defaultDisplayHeight
     }
 
-    private fun updateDefaultDisplaySize() {
-        context.display.getDisplayInfo(defaultDisplayInfo)
-        defaultDisplayWidth = defaultDisplayInfo.logicalWidth.takeIf { it > 0 }
+    private fun readDefaultDisplayInfo(): DisplayInfo? {
+        val display = displayManager?.getDisplay(Display.DEFAULT_DISPLAY) ?: return null
+        val info = DisplayInfo()
+        return if (display.getDisplayInfo(info)) info else null
+    }
+
+    private fun updateDefaultDisplaySize(info: DisplayInfo) {
+        defaultDisplayInfo.copyFrom(info)
+        defaultDisplayRotation = info.rotation
+        defaultDisplayWidth = info.logicalWidth.takeIf { it > 0 }
             ?: context.resources.displayMetrics.widthPixels
-        defaultDisplayHeight = defaultDisplayInfo.logicalHeight.takeIf { it > 0 }
+        defaultDisplayHeight = info.logicalHeight.takeIf { it > 0 }
             ?: context.resources.displayMetrics.heightPixels
     }
 
@@ -713,7 +740,7 @@ class FreeformWindow(
         }
         handler.removeCallbacks(destroyRunnable)
         SystemServiceHolder.activityTaskManager.unregisterTaskStackListener(freeformTaskStackListener)
-        SystemServiceHolder.windowManager.removeRotationWatcher(rotationWatcher)
+        displayManager?.unregisterDisplayListener(displayListener)
         FreeformWindowManager.removeWindow(getFreeformId())
         windowManagerInt.unregisterDisplaySecureContentListener(this)
         // A task moving to another display still hangs from this display's hierarchy until the
