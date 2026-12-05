@@ -753,7 +753,7 @@ class FreeformWindow(
         workerHandler.removeCallbacks(releaseDisplayRunnable)
         workerHandler.postDelayed(releaseDisplayRunnable,
             if (delayDisplayRelease) DISPLAY_RELEASE_DELAY_MS else 0)
-        freeformTaskStackListener!!.taskId.let {
+        freeformTaskStackListener?.taskId?.let {
             if (it != -1 && shouldRemoveTask) {
                 Slog.i(TAG, "destroy: remove taskId $it again")
                 runCatching { SystemServiceHolder.activityTaskManager.removeTask(it) }
