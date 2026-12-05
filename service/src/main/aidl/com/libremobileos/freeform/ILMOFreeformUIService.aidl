@@ -23,4 +23,6 @@ interface ILMOFreeformUIService {
     void resizeFreeform(IBinder appToken, int width, int height, int densityDpi) = 3;
     void releaseFreeform(IBinder appToken) = 4;
     boolean ping() = 5;
+    // Hide the floating windows while recents is covering the display.
+    void setRecentsVisible(boolean visible) = 6;
 }

@@ -6,6 +6,9 @@ import static android.os.Process.SYSTEM_UID;
 
 import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.hardware.display.DisplayManagerInternal;
 import android.os.Binder;
 import android.os.Handler;
@@ -126,5 +129,51 @@ public class LMOFreeformUIService extends ILMOFreeformUIService.Stub {
         }
         // need inputManager is not null
         return lmoFreeformService.isRunning();
+    }
+
+    @Override
+    public void setRecentsVisible(boolean visible) {
+        enforceCanReportRecents();
+        if (handler == null) {
+            return;
+        }
+        handler.post(() -> FreeformWindowManager.setRecentsVisible(visible));
+    }
+
+    private void enforceCanReportRecents() {
+        final int callingUid = Binder.getCallingUid();
+        if (callingUid == SYSTEM_UID) {
+            return;
+        }
+        final long ident = Binder.clearCallingIdentity();
+        try {
+            if (!isHomeUid(callingUid)) {
+                throw new SecurityException("Caller must be system or the home app");
+            }
+        } finally {
+            Binder.restoreCallingIdentity(ident);
+        }
+    }
+
+    private boolean isHomeUid(int uid) {
+        if (systemContext == null) {
+            return false;
+        }
+        final Intent homeIntent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+        final ResolveInfo home = systemContext.getPackageManager().resolveActivity(
+                homeIntent, PackageManager.MATCH_DEFAULT_ONLY);
+        if (home == null || home.activityInfo == null) {
+            return false;
+        }
+        final String[] packages = systemContext.getPackageManager().getPackagesForUid(uid);
+        if (packages == null) {
+            return false;
+        }
+        for (String pkg : packages) {
+            if (home.activityInfo.packageName.equals(pkg)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

@@ -32,6 +32,7 @@ public class FreeformWindowManager {
     private static WindowManager windowManager;
     private static FreeformWindowHost hostView;
     private static WindowManager.LayoutParams hostParams;
+    private static boolean recentsVisible;
 
     public static void addWindow(
             Handler handler, Context context,
@@ -120,6 +121,34 @@ public class FreeformWindowManager {
 
     public static synchronized WindowInsets getHostWindowInsets() {
         return hostView != null ? hostView.getRootWindowInsets() : null;
+    }
+
+    /**
+     * The host is an application overlay, so it would cover recents. Hide it and let touches
+     * through until recents is gone.
+     */
+    public static void setRecentsVisible(boolean visible) {
+        final View host;
+        final WindowManager manager;
+        final WindowManager.LayoutParams params;
+        synchronized (FreeformWindowManager.class) {
+            if (recentsVisible == visible) {
+                return;
+            }
+            recentsVisible = visible;
+            if (hostView == null || hostParams == null || windowManager == null) {
+                return;
+            }
+            applyRecentsVisibilityLocked();
+            host = hostView;
+            manager = windowManager;
+            params = hostParams;
+        }
+        try {
+            manager.updateViewLayout(host, params);
+        } catch (RuntimeException exception) {
+            dlog(TAG, "setRecentsVisible failed: " + exception);
+        }
     }
 
     public static void runWhenHostMatchesSize(int expectedWidth, int expectedHeight, Runnable action) {
@@ -223,6 +252,7 @@ public class FreeformWindowManager {
         hostParams.setFitInsetsTypes(0);
         hostParams.layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        applyRecentsVisibilityLocked();
         windowManager.addView(hostView, hostParams);
     }
 
@@ -237,8 +267,24 @@ public class FreeformWindowManager {
         windowView.setTranslationY(params.y);
     }
 
+    private static void applyRecentsVisibilityLocked() {
+        if (hostParams == null) {
+            return;
+        }
+        if (recentsVisible) {
+            hostParams.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            hostParams.alpha = 0f;
+        } else {
+            hostParams.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            hostParams.alpha = 1f;
+        }
+    }
+
     private static void updateHostSecureFlag() {
         int flags = HOST_FLAGS;
+        if (recentsVisible) {
+            flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        }
         for (FreeformWindow attachedWindow : attachedWindows) {
             if ((attachedWindow.getWindowParams().flags & WindowManager.LayoutParams.FLAG_SECURE) != 0) {
                 flags |= WindowManager.LayoutParams.FLAG_SECURE;
