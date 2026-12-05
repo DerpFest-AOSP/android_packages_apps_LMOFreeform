@@ -11,6 +11,5 @@ class LMOFreeform: Application() {
 
     companion object {
         private const val TAG = "LMOFreeform"
-        const val CONFIG = "config"
     }
 }

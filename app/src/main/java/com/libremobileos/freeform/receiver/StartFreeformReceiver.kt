@@ -3,7 +3,6 @@ package com.libremobileos.freeform.receiver
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.libremobileos.freeform.LMOFreeform
 import com.libremobileos.freeform.LMOFreeformServiceManager
 import com.libremobileos.freeform.utils.Debug
 import com.libremobileos.freeform.utils.Logger
@@ -28,7 +27,6 @@ class StartFreeformReceiver : BroadcastReceiver() {
             val taskId = intent.getIntExtra("taskId", -1)
 
             if (packageName != null && activityName != null) {
-                val sp = context.getSharedPreferences(LMOFreeform.CONFIG, Context.MODE_PRIVATE)
                 val screenWidth = context.resources.displayMetrics.widthPixels
                 val screenHeight = context.resources.displayMetrics.heightPixels
                 val screenDensityDpi = context.resources.displayMetrics.densityDpi
@@ -37,9 +35,9 @@ class StartFreeformReceiver : BroadcastReceiver() {
                     activityName,
                     userId,
                     taskId,
-                    sp.getInt("freeform_width", (screenWidth * 0.7f).roundToInt()),
-                    sp.getInt("freeform_height", (screenHeight * 0.4f).roundToInt()),
-                    sp.getInt("freeform_dpi", screenDensityDpi),
+                    (screenWidth * 0.7f).roundToInt(),
+                    (screenHeight * 0.4f).roundToInt(),
+                    screenDensityDpi,
                 )
             }
         }
