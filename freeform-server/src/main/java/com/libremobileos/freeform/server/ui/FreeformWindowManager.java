@@ -214,6 +214,9 @@ public class FreeformWindowManager {
         hostParams.width = WindowManager.LayoutParams.MATCH_PARENT;
         hostParams.height = WindowManager.LayoutParams.MATCH_PARENT;
         hostParams.flags = HOST_FLAGS;
+        // Apps that hide overlays must not hide this window, and touches on it are not obscured.
+        hostParams.privateFlags |= WindowManager.LayoutParams.PRIVATE_FLAG_TRUSTED_OVERLAY
+                | WindowManager.LayoutParams.PRIVATE_FLAG_SYSTEM_APPLICATION_OVERLAY;
         hostParams.format = PixelFormat.RGBA_8888;
         // The host must cover the whole display. Individual windows handle their own
         // system-bar-safe bounds, so fitting this host would apply those insets twice.
