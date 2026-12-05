@@ -3,7 +3,9 @@ package com.libremobileos.freeform.server.ui
 import android.app.ActivityManager
 import android.app.ITaskStackListener
 import android.content.ComponentName
+import android.util.Slog
 import android.view.Display
+import com.libremobileos.freeform.server.SystemServiceHolder
 import com.libremobileos.freeform.server.util.Debug.dlog
 
 class FreeformTaskStackListener(
@@ -114,7 +116,23 @@ class FreeformTaskStackListener(
     }
 
     override fun onBackPressedOnTaskRoot(taskInfo: ActivityManager.RunningTaskInfo?) {
-
+        if (taskInfo == null || taskInfo.displayId != displayId) return
+        val movingTaskId = taskInfo.taskId
+        if (movingTaskId == -1) {
+            window.postOnHandler { close() }
+            return
+        }
+        dlog(TAG, "onBackPressedOnTaskRoot $movingTaskId")
+        // Move the task behind the home screen. The display-change callback closes the window.
+        window.postOnWorkerHandler {
+            runCatching {
+                SystemServiceHolder.activityTaskManager.moveRootTaskToDisplayOnTopOrBottom(
+                    movingTaskId, Display.DEFAULT_DISPLAY, false /* onTop */)
+            }.onFailure { error ->
+                Slog.e(TAG, "move task home failed", error)
+                close()
+            }
+        }
     }
 
     override fun onTaskDisplayChanged(taskId: Int, newDisplayId: Int) {
